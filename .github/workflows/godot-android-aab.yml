@@ -5,15 +5,14 @@ on:
     paths:
       - "nova-ancient-warrior/**"
       - ".github/workflows/godot-android-aab.yml"
-  push:
-    branches: [nova-production-hardening]
-    paths:
-      - "nova-ancient-warrior/**"
-      - ".github/workflows/godot-android-aab.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: nova-android-aab-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   export-android-aab:
