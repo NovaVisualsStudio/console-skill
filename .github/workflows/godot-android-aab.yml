@@ -60,10 +60,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot-templates.tpz" -d "$RUNNER_TEMP/templates"
           template_dir="$(find "$RUNNER_TEMP/templates" -type f -name android_source.zip -print -quit)"
           test -n "$template_dir"
-          install_dir="$HOME/.local/share/godot/export_templates/4.7.2.stable"
-          mkdir -p "$install_dir"
-          cp "$template_dir" "$install_dir/android_source.zip"
-          printf "4.7.2.stable\n" > "$install_dir/version.txt"
+          # Gradle Android templates are installed into the project's res://android/build
+          # directory, not the global export_templates directory.
+          build_dir="$GITHUB_WORKSPACE/nova-ancient-warrior/android/build"
+          mkdir -p "$build_dir"
+          unzip -q "$template_dir" -d "$build_dir"
+          touch "$build_dir/.gdignore"
+          printf "4.7.2.stable\n" > "$GITHUB_WORKSPACE/nova-ancient-warrior/android/.build_version"
+          test -f "$build_dir/build.gradle"
           editor="$(find "$RUNNER_TEMP/godot" -type f -name 'Godot_v4.7.2-stable_linux.x86_64' -print -quit)"
           test -n "$editor"
           chmod +x "$editor"
