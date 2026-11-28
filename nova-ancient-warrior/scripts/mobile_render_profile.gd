@@ -27,20 +27,43 @@ static func apply(
 	world_environment: Environment,
 	key_light: DirectionalLight3D,
 	viewport: Viewport = null,
-	quality_tier: int = QualityTier.HIGH
+	quality_tier: int = QualityTier.BALANCED
 ) -> void:
 	Engine.max_fps = ANDROID_FPS_CAP if is_android else DESKTOP_FPS_CAP
 	if is_android:
-		apply_quality_tier(quality_tier, world_environment, key_light, viewport)
+		apply_quality_tier(quality_tier, world_environment, key_light, viewport, ANDROID_AMBIENT_FLOOR)
 	else:
 		apply_quality_tier(QualityTier.HIGH, world_environment, key_light, viewport)
+
+
+static func tier_from_name(quality_name: String) -> int:
+	match quality_name.strip_edges().to_lower():
+		"low":
+			return QualityTier.LOW
+		"balanced":
+			return QualityTier.BALANCED
+		"high":
+			return QualityTier.HIGH
+		_:
+			return QualityTier.BALANCED
+
+
+static func quality_name_from_tier(quality_tier: int) -> String:
+	match quality_tier:
+		QualityTier.LOW:
+			return "low"
+		QualityTier.HIGH:
+			return "high"
+		_:
+			return "balanced"
 
 
 static func apply_quality_tier(
 	quality_tier: int,
 	world_environment: Environment,
 	key_light: DirectionalLight3D,
-	viewport: Viewport = null
+	viewport: Viewport = null,
+	ambient_floor: float = 0.0
 ) -> void:
 	var render_scale := HIGH_RENDER_SCALE
 	var glow_enabled := true
@@ -61,10 +84,8 @@ static func apply_quality_tier(
 
 	if world_environment != null:
 		world_environment.glow_enabled = glow_enabled
-		world_environment.ambient_light_energy = maxf(
-			world_environment.ambient_light_energy,
-			ANDROID_AMBIENT_FLOOR
-		)
+		if ambient_floor > 0.0:
+			world_environment.ambient_light_energy = maxf(world_environment.ambient_light_energy, ambient_floor)
 
 	if key_light != null:
 		key_light.shadow_enabled = shadows_enabled

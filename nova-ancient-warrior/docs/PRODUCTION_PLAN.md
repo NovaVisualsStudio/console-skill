@@ -17,6 +17,14 @@ The current project is a playable-systems prototype, not a finished action-adven
 
 These are production gaps, not claims of completed content.
 
+## Verified engineering update - 2026-11-28
+
+- Android starts with the Balanced graphics tier by default; Low, Balanced and High can be selected from the in-game Quality panel and are applied immediately.
+- The selected graphics tier is stored in save schema version 3. Existing version-1 and version-2 profiles receive the safe Balanced default while preserving recorded progression.
+- Desktop remains on the High visual profile; the Android ambient-light floor is not imposed on desktop.
+- Hosted Python, Godot validation, six-pass QA, Android debug APK export and CI-only AAB export passed on commit `360384736f8ac4b2fb9ca4b6da9e4cc6fefe061b`. This settings change must pass the same gates again before it is considered validated.
+- Physical-device benchmarking, authored exploration levels, final character art/animation, narrative/voice work, and production signing remain outstanding.
+
 ## Production gates
 
 A gate is passed only when its acceptance checks are recorded in CI or a reproducible test report. A successful export is not proof of good gameplay or device performance.

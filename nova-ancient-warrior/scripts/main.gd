@@ -61,11 +61,18 @@ var blade_damage_bonus := 0
 var guard_damage_scale := 1.0
 var upgrade_panel: PanelContainer
 var upgrade_buttons: Dictionary = {}
+var graphics_panel: PanelContainer
+var graphics_buttons: Dictionary = {}
+var graphics_quality_name := "balanced"
+var graphics_settings_open := false
 
 
 func _ready() -> void:
 	_setup_input()
 	var profile: Dictionary = _save_profile()
+	graphics_quality_name = MobileRenderProfile.quality_name_from_tier(
+		MobileRenderProfile.tier_from_name(str(profile.get("graphics_quality", "balanced")))
+	)
 	var chapter_start := (int(profile.get("unlocked_chapter", 1)) - 1) * 3 + 1
 	current_wave = 7 if bool(profile.get("campaign_complete", false)) else maxi(chapter_start, int(profile.get("highest_wave", 1)))
 	_save_call("begin_run")
@@ -122,6 +129,8 @@ func _process(delta: float) -> void:
 			camera_target = midpoint + Vector3(0.0, 7.0, 11.5)
 		camera.global_position = camera.global_position.lerp(camera_target, minf(delta * 4.5, 1.0))
 		camera.look_at(look_target, Vector3.UP)
+	if graphics_settings_open:
+		return
 	if game_over and Input.is_action_just_pressed("restart"):
 		get_tree().reload_current_scene()
 	elif not game_over and Input.is_action_just_pressed("lock_on"):
@@ -133,7 +142,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if game_over or not is_instance_valid(player):
+	if graphics_settings_open or game_over or not is_instance_valid(player):
 		return
 	footstep_timer = maxf(0.0, footstep_timer - delta)
 	player_invulnerability_time = maxf(0.0, player_invulnerability_time - delta)
@@ -345,7 +354,8 @@ func _build_world() -> void:
 	sun.light_energy = 1.25
 	sun.shadow_enabled = true
 	add_child(sun)
-	MobileRenderProfile.apply(OS.get_name() == "Android", env, sun, get_viewport())
+	var selected_quality := MobileRenderProfile.tier_from_name(graphics_quality_name)
+	MobileRenderProfile.apply(OS.get_name() == "Android", env, sun, get_viewport(), selected_quality)
 
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "ArenaFloor"
@@ -762,7 +772,69 @@ func _build_hud() -> void:
 		upgrade_buttons[upgrade_name] = upgrade_button
 		upgrade_list.add_child(upgrade_button)
 	layer.add_child(upgrade_panel)
+
+	var graphics_button := Button.new()
+	graphics_button.name = "GraphicsSettingsButton"
+	graphics_button.text = "QUALITY"
+	graphics_button.focus_mode = Control.FOCUS_NONE
+	graphics_button.anchor_left = 1.0
+	graphics_button.anchor_right = 1.0
+	graphics_button.offset_left = -164.0
+	graphics_button.offset_right = -20.0
+	graphics_button.offset_top = 18.0
+	graphics_button.offset_bottom = 66.0
+	graphics_button.add_theme_font_size_override("font_size", 18)
+	graphics_button.add_theme_color_override("font_color", Color(1.0, 0.88, 0.7))
+	graphics_button.add_theme_stylebox_override("normal", _button_style(Color(0.12, 0.13, 0.16, 0.9)))
+	graphics_button.add_theme_stylebox_override("pressed", _button_style(Color(0.55, 0.23, 0.1, 0.98)))
+	graphics_button.pressed.connect(_toggle_graphics_panel)
+	layer.add_child(graphics_button)
+
+	graphics_panel = PanelContainer.new()
+	graphics_panel.name = "GraphicsSettingsPanel"
+	graphics_panel.visible = false
+	graphics_panel.anchor_left = 0.5
+	graphics_panel.anchor_right = 0.5
+	graphics_panel.anchor_top = 0.5
+	graphics_panel.anchor_bottom = 0.5
+	graphics_panel.offset_left = -180.0
+	graphics_panel.offset_right = 180.0
+	graphics_panel.offset_top = -144.0
+	graphics_panel.offset_bottom = 144.0
+	graphics_panel.add_theme_stylebox_override("panel", _button_style(Color(0.045, 0.055, 0.075, 0.98)))
+	var graphics_list := VBoxContainer.new()
+	graphics_list.add_theme_constant_override("separation", 8)
+	graphics_panel.add_child(graphics_list)
+	var graphics_heading := Label.new()
+	graphics_heading.text = "GRAPHICS QUALITY"
+	graphics_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	graphics_heading.add_theme_font_size_override("font_size", 22)
+	graphics_heading.add_theme_color_override("font_color", Color(1.0, 0.82, 0.52))
+	graphics_list.add_child(graphics_heading)
+	var graphics_hint := Label.new()
+	graphics_hint.text = "Android performance profile - applies immediately"
+	graphics_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	graphics_hint.add_theme_font_size_override("font_size", 13)
+	graphics_hint.add_theme_color_override("font_color", Color(0.78, 0.75, 0.69))
+	graphics_list.add_child(graphics_hint)
+	for quality_name in ["low", "balanced", "high"]:
+		var quality_button := Button.new()
+		quality_button.custom_minimum_size = Vector2(320.0, 48.0)
+		quality_button.focus_mode = Control.FOCUS_NONE
+		quality_button.add_theme_font_size_override("font_size", 17)
+		quality_button.add_theme_stylebox_override("normal", _button_style(Color(0.13, 0.14, 0.18, 0.98)))
+		quality_button.pressed.connect(_set_graphics_quality.bind(quality_name))
+		graphics_buttons[quality_name] = quality_button
+		graphics_list.add_child(quality_button)
+	var close_graphics_button := Button.new()
+	close_graphics_button.text = "RESUME"
+	close_graphics_button.custom_minimum_size = Vector2(320.0, 44.0)
+	close_graphics_button.focus_mode = Control.FOCUS_NONE
+	close_graphics_button.pressed.connect(_toggle_graphics_panel)
+	graphics_list.add_child(close_graphics_button)
+	layer.add_child(graphics_panel)
 	_refresh_upgrade_panel()
+	_refresh_graphics_panel()
 	var hint := Label.new()
 	hint.anchor_left = 0.5
 	hint.anchor_right = 0.5
@@ -777,6 +849,35 @@ func _build_hud() -> void:
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(0.72, 0.68, 0.61))
 	layer.add_child(hint)
+
+
+func _toggle_graphics_panel() -> void:
+	if not is_instance_valid(graphics_panel):
+		return
+	graphics_settings_open = not graphics_settings_open
+	graphics_panel.visible = graphics_settings_open
+	if graphics_settings_open:
+		_refresh_graphics_panel()
+
+
+func _set_graphics_quality(quality_name: String) -> void:
+	var tier := MobileRenderProfile.tier_from_name(quality_name)
+	var normalized := MobileRenderProfile.quality_name_from_tier(tier)
+	if not bool(_save_call("set_graphics_quality", [normalized])):
+		status_label.text = "GRAPHICS SETTING COULD NOT BE SAVED"
+		return
+	graphics_quality_name = normalized
+	MobileRenderProfile.apply(OS.get_name() == "Android", arena_environment, arena_sun, get_viewport(), tier)
+	_refresh_graphics_panel()
+	status_label.text = "GRAPHICS QUALITY: %s" % normalized.to_upper()
+
+
+func _refresh_graphics_panel() -> void:
+	for quality_name in graphics_buttons:
+		var button := graphics_buttons[quality_name] as Button
+		var selected := str(quality_name) == graphics_quality_name
+		button.text = "%s%s" % [str(quality_name).to_upper(), " - SELECTED" if selected else ""]
+		button.disabled = selected
 
 
 func _add_touch_button(layer: CanvasLayer, caption: String, action: String, offset: Vector2, size: Vector2 = Vector2(92.0, 82.0), right_side: bool = false) -> void:
