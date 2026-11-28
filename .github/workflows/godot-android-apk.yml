@@ -144,6 +144,8 @@ jobs:
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/mobile_render_profile_smoke.gd
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
+            --script res://tests/camera_rig_smoke.gd
+          "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/stage_hazard_rules_smoke.gd
           smoke_log="$(mktemp)"
           if ! NOVA_SMOKE_GRACEFUL_SHUTDOWN=1 "$GODOT_BIN" --headless --verbose --path nova-ancient-warrior \

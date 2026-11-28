@@ -16,10 +16,14 @@ const CampaignLayout = preload("res://scripts/campaign_layout.gd")
 const MobileRenderProfile = preload("res://scripts/mobile_render_profile.gd")
 const RiggedWarriorVisual = preload("res://scripts/rigged_warrior_visual.gd")
 const StageHazardRules = preload("res://scripts/stage_hazard_rules.gd")
+const CameraRigScript = preload("res://scripts/camera_rig.gd")
 
 var player: CharacterBody3D
 var hero_visual: Node3D
 var camera: Camera3D
+var camera_rig = CameraRigScript.new()
+var camera_drag_touch_index := -1
+var camera_drag_mouse := false
 var enemies: Array[Node3D] = []
 var current_wave := 1
 var wave_transitioning := false
@@ -94,6 +98,9 @@ func _run_graceful_shutdown_smoke() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and graphics_settings_open:
+		_toggle_graphics_panel()
+		return
 	if what != NOTIFICATION_WM_CLOSE_REQUEST and what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
 	# Godot 4.7.2 Android may deliver more than one Back notification per press.
@@ -120,15 +127,6 @@ func stop_audio_and_wait() -> void:
 
 
 func _process(delta: float) -> void:
-	if not cinematic_active and is_instance_valid(player) and is_instance_valid(camera):
-		var look_target := player.global_position + Vector3(0.0, 1.1, 0.0)
-		var camera_target := player.global_position + Vector3(0.0, 6.3, 9.0)
-		if _is_lock_target_valid():
-			var midpoint: Vector3 = (player.global_position + locked_target.global_position) * 0.5
-			look_target = midpoint + Vector3(0.0, 1.1, 0.0)
-			camera_target = midpoint + Vector3(0.0, 7.0, 11.5)
-		camera.global_position = camera.global_position.lerp(camera_target, minf(delta * 4.5, 1.0))
-		camera.look_at(look_target, Vector3.UP)
 	if graphics_settings_open:
 		return
 	if game_over and Input.is_action_just_pressed("restart"):
@@ -142,7 +140,11 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if graphics_settings_open or game_over or not is_instance_valid(player):
+	if not is_instance_valid(player):
+		return
+	if graphics_settings_open or game_over:
+		if not cinematic_active:
+			_update_camera(delta)
 		return
 	footstep_timer = maxf(0.0, footstep_timer - delta)
 	player_invulnerability_time = maxf(0.0, player_invulnerability_time - delta)
@@ -226,6 +228,48 @@ func _physics_process(delta: float) -> void:
 		hero_visual.call("set_locomotion", planar_speed / PLAYER_SPEED, delta)
 	_update_stage_hazards(delta)
 	_update_enemies(delta)
+
+
+func _update_camera(delta: float) -> void:
+	if cinematic_active or not is_instance_valid(player) or not is_instance_valid(camera):
+		return
+	var focus := player.global_position + Vector3(0.0, 1.1, 0.0)
+	var follow_distance := 11.0
+	if _is_lock_target_valid():
+		var midpoint: Vector3 = (player.global_position + locked_target.global_position) * 0.5
+		focus = midpoint + Vector3(0.0, 1.1, 0.0)
+		follow_distance = 13.5
+
+	var desired_position := focus + camera_rig.get_offset(follow_distance)
+	var excluded_rids: Array[RID] = [player.get_rid()]
+	var space_state := get_world_3d().direct_space_state
+	var safe_target := camera_rig.resolve_position(space_state, focus, desired_position, excluded_rids)
+	var smoothed_position := camera.global_position.lerp(safe_target, minf(delta * 7.0, 1.0))
+	camera.global_position = camera_rig.resolve_position(space_state, focus, smoothed_position, excluded_rids)
+	camera.look_at(focus, Vector3.UP)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if graphics_settings_open or game_over or cinematic_active:
+		if event is InputEventScreenTouch and not event.pressed and event.index == camera_drag_touch_index:
+			camera_drag_touch_index = -1
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+			camera_drag_mouse = false
+		return
+
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			var viewport_size := get_viewport_rect().size
+			if camera_drag_touch_index < 0 and event.position.x >= viewport_size.x * 0.48 and event.position.y >= viewport_size.y * 0.12 and event.position.y <= viewport_size.y * 0.88:
+				camera_drag_touch_index = event.index
+		elif event.index == camera_drag_touch_index:
+			camera_drag_touch_index = -1
+	elif event is InputEventScreenDrag and event.index == camera_drag_touch_index:
+		camera_rig.apply_drag(event.relative)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		camera_drag_mouse = event.pressed
+	elif event is InputEventMouseMotion and camera_drag_mouse:
+		camera_rig.apply_drag(event.relative)
 
 
 func _update_stage_hazards(delta: float) -> void:
@@ -845,7 +889,7 @@ func _build_hud() -> void:
 	hint.offset_top = -34.0
 	hint.offset_bottom = -8.0
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.text = "MOVE  |  J ATTACK  |  H HEAVY  |  I BLOCK  |  TAB LOCK  |  SHIFT DODGE"
+	hint.text = "MOVE  |  J ATTACK  |  H HEAVY  |  I BLOCK  |  TAB LOCK  |  DRAG RIGHT TO LOOK"
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(0.72, 0.68, 0.61))
 	layer.add_child(hint)
@@ -855,6 +899,9 @@ func _toggle_graphics_panel() -> void:
 	if not is_instance_valid(graphics_panel):
 		return
 	graphics_settings_open = not graphics_settings_open
+	if graphics_settings_open:
+		camera_drag_touch_index = -1
+		camera_drag_mouse = false
 	graphics_panel.visible = graphics_settings_open
 	if graphics_settings_open:
 		_refresh_graphics_panel()

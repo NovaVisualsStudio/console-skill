@@ -119,6 +119,8 @@ jobs:
           "$GODOT_BIN" --headless --editor --path nova-ancient-warrior --quit
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/mobile_render_profile_smoke.gd
+          "$GODOT_BIN" --headless --path nova-ancient-warrior \
+            --script res://tests/camera_rig_smoke.gd
           mkdir -p artifacts
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --export-release "Android Release AAB (CI validation)" \
