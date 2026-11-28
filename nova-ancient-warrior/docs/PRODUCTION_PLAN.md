@@ -17,6 +17,16 @@ The current project is a playable-systems prototype, not a finished action-adven
 
 These are production gaps, not claims of completed content.
 
+## Verified engineering update - 2026-11-28
+
+- Android starts with the Balanced graphics tier by default; Low, Balanced and High can be selected from the in-game Quality panel and are applied immediately.
+- The selected graphics tier is stored in save schema version 3. Existing version-1 and version-2 profiles receive the safe Balanced default while preserving recorded progression.
+- Save writes use a temporary profile and rotate the previous valid profile to a backup. A malformed or incomplete primary profile falls back to the valid backup; the next save repairs the primary while keeping the backup. The manager also refuses to overwrite a profile created by a newer schema. CI regression covers backup rotation, malformed-primary recovery, repair, and future-schema protection; abrupt power-loss and physical-device storage behavior remain unverified.
+- Desktop remains on the High visual profile; the Android ambient-light floor is not imposed on desktop.
+- The shoulder camera supports right-side touch drag and right-mouse orbit, bounded pitch, collision-ray shortening against world geometry, and Android Back closes the Quality panel before requesting app exit. CI now tests orbit math and a physics-space wall obstruction/clear-ray case; physical-device touch feel and clearance across every level remain unverified.
+- Hosted Python, Godot validation, six-pass QA, Android debug APK export and CI-only AAB export passed on commit `f2892248d228a96168edd7cf308f051fc917a626`. Camera regression covers shoulder framing, touch-drag math, pitch bounds, yaw wrapping, a physics-space wall obstruction and an unobstructed ray. This is an automated scene-level regression, not a replacement for touch and visual testing on physical Android devices.
+- Physical-device benchmarking, authored exploration levels, final character art/animation, narrative/voice work, and production signing remain outstanding.
+
 ## Production gates
 
 A gate is passed only when its acceptance checks are recorded in CI or a reproducible test report. A successful export is not proof of good gameplay or device performance.

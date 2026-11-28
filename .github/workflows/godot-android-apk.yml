@@ -40,8 +40,8 @@ jobs:
           set -euo pipefail
           sdkmanager --install \
             "platform-tools" \
-            "build-tools;35.0.1" \
-            "platforms;android-35" \
+            "build-tools;36.0.0" \
+            "platforms;android-36" \
             "cmdline-tools;latest" \
             "cmake;3.10.2.4988404" \
             "ndk;28.1.13356709"
@@ -144,6 +144,8 @@ jobs:
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/mobile_render_profile_smoke.gd
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
+            --script res://tests/camera_rig_smoke.gd
+          "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/stage_hazard_rules_smoke.gd
           smoke_log="$(mktemp)"
           if ! NOVA_SMOKE_GRACEFUL_SHUTDOWN=1 "$GODOT_BIN" --headless --verbose --path nova-ancient-warrior \
@@ -163,9 +165,12 @@ jobs:
           apk="artifacts/nova-ancient-warrior-debug.apk"
           test -s "$apk"
           unzip -t "$apk"
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose "$apk"
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" | \
-            grep -F "package: name='com.novavisualsstudio.novaancientwarrior'"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          badging="$RUNNER_TEMP/nova-apk-badging.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | tee "$badging"
+          grep -F "package: name='com.novavisualsstudio.novaancientwarrior'" "$badging"
+          grep -Fx "sdkVersion:'24'" "$badging"
+          grep -Fx "targetSdkVersion:'36'" "$badging"
 
       - name: Publish verified debug APK artifact
         uses: actions/upload-artifact@v7
