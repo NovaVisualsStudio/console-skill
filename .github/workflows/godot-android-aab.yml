@@ -1,0 +1,124 @@
+name: Nova Ancient Warrior Android AAB validation
+
+on:
+  pull_request:
+    paths:
+      - "nova-ancient-warrior/**"
+      - ".github/workflows/godot-android-aab.yml"
+  push:
+    branches: [nova-production-hardening]
+    paths:
+      - "nova-ancient-warrior/**"
+      - ".github/workflows/godot-android-aab.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-android-aab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android API 36 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install \
+            "platform-tools" \
+            "build-tools;36.0.0" \
+            "platforms;android-36" \
+            "cmdline-tools;latest" \
+            "cmake;3.10.2.4988404" \
+            "ndk;28.1.13356709"
+
+      - name: Download Godot 4.7.2 and Android templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot" "$RUNNER_TEMP/templates"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot-editor.zip"
+          unzip -q "$RUNNER_TEMP/godot-editor.zip" -d "$RUNNER_TEMP/godot"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz" \
+            -o "$RUNNER_TEMP/godot-templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot-templates.tpz" -d "$RUNNER_TEMP/templates"
+          template_dir="$(find "$RUNNER_TEMP/templates" -type f -name android_source.zip -print -quit)"
+          test -n "$template_dir"
+          install_dir="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$install_dir"
+          cp "$template_dir" "$install_dir/android_source.zip"
+          editor="$(find "$RUNNER_TEMP/godot" -type f -name 'Godot_v4.7.2-stable_linux.x86_64' -print -quit)"
+          test -n "$editor"
+          chmod +x "$editor"
+          echo "GODOT_BIN=$editor" >> "$GITHUB_ENV"
+
+      - name: Configure Android build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+
+      - name: Create disposable CI signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -noprompt -storetype JKS \
+            -keystore "$RUNNER_TEMP/nova-ci-validation.keystore" \
+            -storepass ci-validation-only -keypass ci-validation-only \
+            -alias nova-ci-validation -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Nova CI Validation,O=Nova Visuals Studio,C=MA"
+
+      - name: Import, validate and export AAB
+        shell: bash
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/nova-ci-validation.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: nova-ci-validation
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ci-validation-only
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --editor --path nova-ancient-warrior --quit
+          "$GODOT_BIN" --headless --path nova-ancient-warrior \
+            --script res://tests/mobile_render_profile_smoke.gd
+          mkdir -p artifacts
+          "$GODOT_BIN" --headless --path nova-ancient-warrior \
+            --export-release "Android Release AAB (CI validation)" \
+            "$GITHUB_WORKSPACE/artifacts/nova-ancient-warrior-ci.aab"
+          aab="artifacts/nova-ancient-warrior-ci.aab"
+          test -s "$aab"
+          unzip -t "$aab"
+          jarsigner -verify -verbose -certs "$aab"
+          unzip -l "$aab" | grep -E 'base/manifest/AndroidManifest.xml|base/dex/classes.dex'
+          echo "AAB_VALIDATION_ONLY: this artifact is signed with an ephemeral CI key and is NOT a production release."
+
+      - name: Publish CI-only AAB artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nova-ancient-warrior-aab-ci-validation-only
+          path: artifacts/nova-ancient-warrior-ci.aab
+          if-no-files-found: error
+          retention-days: 7
