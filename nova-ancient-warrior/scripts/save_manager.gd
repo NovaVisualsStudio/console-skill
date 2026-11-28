@@ -8,6 +8,7 @@ const MAX_WAVE := 9
 var file_path := SAVE_PATH
 var profile: Dictionary = {}
 var _recovered_from_backup := false
+var _unsupported_profile_version := false
 
 
 func _ready() -> void:
@@ -59,22 +60,37 @@ func _remove_file(path: String) -> bool:
 func _restore_profile_defaults() -> bool:
 	profile = _default_profile()
 	_recovered_from_backup = false
+	_unsupported_profile_version = false
 	return false
 
 
 func load_profile() -> bool:
 	_recovered_from_backup = false
+	_unsupported_profile_version = false
 	var config := ConfigFile.new()
 	var error := config.load(file_path)
-	if error != OK:
+	var stored_version := int(config.get_value("meta", "schema_version", 0)) if error == OK else 0
+
+	if error == OK and stored_version > SCHEMA_VERSION:
+		profile = _default_profile()
+		_unsupported_profile_version = true
+		return false
+
+	if error != OK or stored_version < 1:
 		var backup_config := ConfigFile.new()
-		if backup_config.load(_backup_path()) != OK:
+		var backup_error := backup_config.load(_backup_path())
+		if backup_error != OK:
 			return _restore_profile_defaults()
+		var backup_version := int(backup_config.get_value("meta", "schema_version", 0))
+		if backup_version < 1:
+			return _restore_profile_defaults()
+		if backup_version > SCHEMA_VERSION:
+			profile = _default_profile()
+			_unsupported_profile_version = true
+			return false
 		config = backup_config
+		stored_version = backup_version
 		_recovered_from_backup = true
-	var stored_version := int(config.get_value("meta", "schema_version", 0))
-	if stored_version < 1 or stored_version > SCHEMA_VERSION:
-		return _restore_profile_defaults()
 	var defaults := _default_profile()
 	for key in defaults:
 		profile[key] = config.get_value("profile", key, defaults[key])
@@ -99,6 +115,8 @@ func load_profile() -> bool:
 
 
 func save_profile() -> bool:
+	if _unsupported_profile_version:
+		return false
 	var config := ConfigFile.new()
 	config.set_value("meta", "schema_version", SCHEMA_VERSION)
 	for key in profile:
@@ -234,4 +252,5 @@ func set_graphics_quality(quality_name: String) -> bool:
 
 func reset_profile() -> bool:
 	profile = _default_profile()
+	_unsupported_profile_version = false
 	return save_profile()

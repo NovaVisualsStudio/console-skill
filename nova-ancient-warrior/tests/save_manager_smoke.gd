@@ -4,6 +4,7 @@ const SaveManagerScript = preload("res://scripts/save_manager.gd")
 const SAVE_TEST_PATH := "user://nova_profile_smoke.cfg"
 const LEGACY_TEST_PATH := "user://nova_profile_legacy_smoke.cfg"
 const RECOVERY_TEST_PATH := "user://nova_profile_recovery_smoke.cfg"
+const FUTURE_TEST_PATH := "user://nova_profile_future_smoke.cfg"
 
 
 func _initialize() -> void:
@@ -94,6 +95,13 @@ func _run_save_smoke() -> void:
 	if not FileAccess.file_exists("%s.bak" % RECOVERY_TEST_PATH):
 		_fail("A backup save was not created")
 		return
+	var backup_probe := ConfigFile.new()
+	if backup_probe.load("%s.bak" % RECOVERY_TEST_PATH) != OK:
+		_fail("The rotated backup could not be parsed")
+		return
+	if int(backup_probe.get_value("profile", "best_score", 0)) != 600:
+		_fail("The rotated backup did not preserve the previous profile")
+		return
 
 	var corrupt_file := FileAccess.open(RECOVERY_TEST_PATH, FileAccess.WRITE)
 	if corrupt_file == null:
@@ -125,6 +133,28 @@ func _run_save_smoke() -> void:
 	await process_frame
 	if int(recovery_verifier.profile.get("best_score", 0)) != 650:
 		_fail("Repaired primary save could not be loaded")
+		return
+
+	var future_config := ConfigFile.new()
+	future_config.set_value("meta", "schema_version", 99)
+	future_config.set_value("profile", "best_score", 900)
+	if future_config.save(FUTURE_TEST_PATH) != OK:
+		_fail("Could not create future-schema safety fixture")
+		return
+	var future_manager := SaveManagerScript.new()
+	future_manager.file_path = FUTURE_TEST_PATH
+	future_manager.name = "SaveSmokeFutureSchema"
+	get_root().add_child(future_manager)
+	await process_frame
+	if int(future_manager.profile.get("best_score", -1)) != 0:
+		_fail("Unsupported future save schema should not be interpreted as current data")
+		return
+	if future_manager.save_profile():
+		_fail("Current save manager must not overwrite a newer save schema")
+		return
+	var future_probe := ConfigFile.new()
+	if future_probe.load(FUTURE_TEST_PATH) != OK or int(future_probe.get_value("profile", "best_score", 0)) != 900:
+		_fail("Future-schema save was modified by an older save manager")
 		return
 
 	var legacy_config := ConfigFile.new()
@@ -160,12 +190,13 @@ func _run_save_smoke() -> void:
 	recovery_writer.queue_free()
 	recovery_reader.queue_free()
 	recovery_verifier.queue_free()
-	print("Save manager smoke test passed: progression, preferences, v2-to-v3 migration, backup rotation and corrupted-primary recovery")
+	future_manager.queue_free()
+	print("Save manager smoke test passed: progression, preferences, v2-to-v3 migration, backup recovery, repair and future-schema protection")
 	quit(0)
 
 
 func _remove_test_files() -> void:
-	for path in [SAVE_TEST_PATH, LEGACY_TEST_PATH, RECOVERY_TEST_PATH]:
+	for path in [SAVE_TEST_PATH, LEGACY_TEST_PATH, RECOVERY_TEST_PATH, FUTURE_TEST_PATH]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("%s.bak" % path))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("%s.tmp" % path))
