@@ -345,7 +345,7 @@ func _build_world() -> void:
 	sun.light_energy = 1.25
 	sun.shadow_enabled = true
 	add_child(sun)
-	MobileRenderProfile.apply(OS.get_name() == "Android", env, sun)
+	MobileRenderProfile.apply(OS.get_name() == "Android", env, sun, get_viewport())
 
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "ArenaFloor"
