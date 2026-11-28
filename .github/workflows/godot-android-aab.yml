@@ -97,6 +97,17 @@ jobs:
             -validity 10000 \
             -dname "CN=Nova CI Validation,O=Nova Visuals Studio,C=MA"
 
+      - name: Install pinned Google Bundletool
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --location --retry 3 \
+            "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar" \
+            -o "$bundletool"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bundletool" | sha256sum --check
+          echo "BUNDLETOOL_JAR=$bundletool" >> "$GITHUB_ENV"
+
       - name: Import, validate and export AAB
         shell: bash
         env:
@@ -116,8 +127,19 @@ jobs:
           test -s "$aab"
           unzip -t "$aab"
           jarsigner -verify -verbose -certs "$aab"
-          unzip -l "$aab" | grep -E 'base/manifest/AndroidManifest.xml|base/dex/classes.dex'
-          echo "AAB_VALIDATION_ONLY: this artifact is signed with an ephemeral CI key and is NOT a production release."
+          java -jar "$BUNDLETOOL_JAR" validate --bundle="$aab"
+          java -jar "$BUNDLETOOL_JAR" dump manifest --bundle="$aab" --module=base > "$RUNNER_TEMP/nova-android-manifest.xml"
+          grep -F 'package="com.novavisualsstudio.novaancientwarrior"' "$RUNNER_TEMP/nova-android-manifest.xml"
+          grep -F 'android:minSdkVersion="24"' "$RUNNER_TEMP/nova-android-manifest.xml"
+          grep -F 'android:targetSdkVersion="36"' "$RUNNER_TEMP/nova-android-manifest.xml"
+          grep -F 'android:versionName="0.1.0-ci"' "$RUNNER_TEMP/nova-android-manifest.xml"
+          unzip -Z1 "$aab" | grep -Fx 'base/lib/arm64-v8a/libgodot_android.so'
+          unzip -Z1 "$aab" | grep -Fx 'base/lib/armeabi-v7a/libgodot_android.so'
+          if unzip -Z1 "$aab" | grep -Eq '^base/lib/(x86|x86_64)/'; then
+            echo "Unexpected x86 ABI found in Android bundle."
+            exit 1
+          fi
+          echo "AAB_VALIDATION_ONLY: bundle structure, manifest SDK levels and ABIs validated. This artifact uses an ephemeral CI key and is NOT a production release."
 
       - name: Publish CI-only AAB artifact
         uses: actions/upload-artifact@v7

@@ -21,8 +21,9 @@ These are production gaps, not claims of completed content.
 
 - Android starts with the Balanced graphics tier by default; Low, Balanced and High can be selected from the in-game Quality panel and are applied immediately.
 - The selected graphics tier is stored in save schema version 3. Existing version-1 and version-2 profiles receive the safe Balanced default while preserving recorded progression.
+- Save writes now use a temporary profile and rotate the previous valid profile to a backup. If the primary profile cannot be parsed, the manager can restore the backup, repair the primary on the next save, and retain the valid backup. CI regression covers backup rotation, corrupted-primary recovery, repair, and v2-to-v3 migration; abrupt power-loss and real-device storage behavior remain unverified.
 - Desktop remains on the High visual profile; the Android ambient-light floor is not imposed on desktop.
-- Hosted Python, Godot validation, six-pass QA, Android debug APK export and CI-only AAB export passed on commit `360384736f8ac4b2fb9ca4b6da9e4cc6fefe061b`. This settings change must pass the same gates again before it is considered validated.
+- Hosted Python (583 tests on Python 3.8, 3.11 and 3.13), Godot validation, six-pass QA, Android debug APK export and CI-only AAB export passed on commit `0e635b9e1ff3e8d25bd006783003bb1c5842e7f3`. The save-recovery and stricter manifest-validation follow-up in the current branch update must pass the same gates again before it is considered validated.
 - Physical-device benchmarking, authored exploration levels, final character art/animation, narrative/voice work, and production signing remain outstanding.
 
 ## Production gates

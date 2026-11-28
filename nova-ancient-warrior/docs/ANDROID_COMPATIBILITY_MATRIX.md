@@ -6,6 +6,8 @@ Engine baseline: Godot 4.7.2
 Android renderer baseline: Compatibility (OpenGL ES 3.0)
 Desktop renderer: Forward+
 Primary product target: High visual quality with scalable fallback tiers
+Android startup quality: Balanced
+Graphics preference: in-game Low / Balanced / High selector, persisted in save schema v3
 
 ## 1. Compatibility policy
 
@@ -40,14 +42,13 @@ The mobile render profile now exposes three tiers:
 - Balanced: 0.88 3D render scale, glow and directional shadows enabled, 42 m shadow distance.
 - Low: 0.70 3D render scale, glow and directional shadows disabled, 28 m shadow distance.
 
-The 2D interface remains at the output viewport resolution while the 3D render buffer is scaled. The High tier is the default. These are initial tuning values, not benchmark-derived device thresholds.
+The 2D interface remains at the output viewport resolution while the 3D render buffer is scaled. Android starts on Balanced. Players can select Low, Balanced, or High in the in-game Quality panel, and the selection is stored in save schema v3. Desktop remains on High. These are initial tuning values, not benchmark-derived device thresholds.
 
 Important remaining work:
-- Add a player-facing graphics settings screen and persist the selected tier.
 - Add measured adaptive quality with hysteresis; do not change quality on one slow frame.
 - Detect GPU-bound versus CPU-bound workloads before changing render scale. Resolution scaling helps GPU-bound scenes but does not fix CPU-bound AI, physics, or script costs.
 - Add per-tier texture, shadow atlas, particle, animation, and level-of-detail budgets.
-- Preserve a user override and explain any automatic fallback.
+- Manual user override and save persistence are implemented. An automatic fallback controller does not exist yet.
 
 ## 4. Performance and stability acceptance
 
@@ -72,7 +73,7 @@ Use Godot's profiler for engine-level CPU/GPU/script analysis and Android Perfet
 
 ## 5. Release and store compliance
 
-The current workflow produces a debug APK for QA. It is not a store-ready release.
+The current workflows produce a debug APK for QA and a CI-only AAB validation artifact. The APK workflow checks the application ID, minSdk 24, targetSdk 36, and APK v2/v3 signatures. The AAB workflow uses checksum-pinned Google Bundletool to validate bundle structure, inspect the actual base manifest, check minSdk/targetSdk/package/version, and confirm expected ARM ABIs. The AAB uses a disposable CI key and is not a store-ready release.
 
 For Google Play, the production pipeline must:
 - use a Gradle Android export and generate an Android App Bundle (AAB);

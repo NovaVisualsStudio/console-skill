@@ -7,6 +7,7 @@ const MAX_WAVE := 9
 
 var file_path := SAVE_PATH
 var profile: Dictionary = {}
+var _recovered_from_backup := false
 
 
 func _ready() -> void:
@@ -37,16 +38,43 @@ func _default_profile() -> Dictionary:
 	}
 
 
+func _backup_path() -> String:
+	return "%s.bak" % file_path
+
+
+func _temporary_path() -> String:
+	return "%s.tmp" % file_path
+
+
+func _corrupt_path() -> String:
+	return "%s.corrupt" % file_path
+
+
+func _remove_file(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return true
+	return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
+
+
+func _restore_profile_defaults() -> bool:
+	profile = _default_profile()
+	_recovered_from_backup = false
+	return false
+
+
 func load_profile() -> bool:
+	_recovered_from_backup = false
 	var config := ConfigFile.new()
 	var error := config.load(file_path)
 	if error != OK:
-		profile = _default_profile()
-		return false
+		var backup_config := ConfigFile.new()
+		if backup_config.load(_backup_path()) != OK:
+			return _restore_profile_defaults()
+		config = backup_config
+		_recovered_from_backup = true
 	var stored_version := int(config.get_value("meta", "schema_version", 0))
 	if stored_version < 1 or stored_version > SCHEMA_VERSION:
-		profile = _default_profile()
-		return false
+		return _restore_profile_defaults()
 	var defaults := _default_profile()
 	for key in defaults:
 		profile[key] = config.get_value("profile", key, defaults[key])
@@ -75,7 +103,44 @@ func save_profile() -> bool:
 	config.set_value("meta", "schema_version", SCHEMA_VERSION)
 	for key in profile:
 		config.set_value("profile", key, profile[key])
-	return config.save(file_path) == OK
+
+	var temporary_path := _temporary_path()
+	if config.save(temporary_path) != OK:
+		_remove_file(temporary_path)
+		return false
+
+	var target_absolute := ProjectSettings.globalize_path(file_path)
+	var moved_path := ""
+	if FileAccess.file_exists(file_path):
+		if _recovered_from_backup:
+			var corrupt_path := _corrupt_path()
+			if not _remove_file(corrupt_path):
+				_remove_file(temporary_path)
+				return false
+			if DirAccess.rename_absolute(target_absolute, ProjectSettings.globalize_path(corrupt_path)) != OK:
+				_remove_file(temporary_path)
+				return false
+			moved_path = corrupt_path
+		else:
+			var backup_path := _backup_path()
+			if not _remove_file(backup_path):
+				_remove_file(temporary_path)
+				return false
+			if DirAccess.rename_absolute(target_absolute, ProjectSettings.globalize_path(backup_path)) != OK:
+				_remove_file(temporary_path)
+				return false
+			moved_path = backup_path
+
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary_path), target_absolute) != OK:
+		if not moved_path.is_empty():
+			DirAccess.rename_absolute(ProjectSettings.globalize_path(moved_path), target_absolute)
+		_remove_file(temporary_path)
+		return false
+
+	if _recovered_from_backup:
+		_remove_file(_corrupt_path())
+	_recovered_from_backup = false
+	return true
 
 
 func _commit_pending_souls(run_souls: int) -> void:
@@ -159,8 +224,12 @@ func set_graphics_quality(quality_name: String) -> bool:
 	var normalized := quality_name.strip_edges().to_lower()
 	if not ["low", "balanced", "high"].has(normalized):
 		return false
+	var previous_quality := str(profile.get("graphics_quality", "balanced"))
 	profile["graphics_quality"] = normalized
-	return save_profile()
+	if save_profile():
+		return true
+	profile["graphics_quality"] = previous_quality
+	return false
 
 
 func reset_profile() -> bool:

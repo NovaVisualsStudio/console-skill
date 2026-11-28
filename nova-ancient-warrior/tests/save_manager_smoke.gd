@@ -3,6 +3,7 @@ extends SceneTree
 const SaveManagerScript = preload("res://scripts/save_manager.gd")
 const SAVE_TEST_PATH := "user://nova_profile_smoke.cfg"
 const LEGACY_TEST_PATH := "user://nova_profile_legacy_smoke.cfg"
+const RECOVERY_TEST_PATH := "user://nova_profile_recovery_smoke.cfg"
 
 
 func _initialize() -> void:
@@ -77,6 +78,55 @@ func _run_save_smoke() -> void:
 	if int(reader.profile.get("pending_souls", -1)) != 0:
 		_fail("Run-local pending souls were not reset")
 		return
+	var recovery_writer := SaveManagerScript.new()
+	recovery_writer.file_path = RECOVERY_TEST_PATH
+	recovery_writer.name = "SaveSmokeRecoveryWriter"
+	get_root().add_child(recovery_writer)
+	await process_frame
+	recovery_writer.profile["best_score"] = 600
+	if not recovery_writer.save_profile():
+		_fail("Could not create first recovery save")
+		return
+	recovery_writer.profile["best_score"] = 700
+	if not recovery_writer.save_profile():
+		_fail("Could not rotate the previous save into a backup")
+		return
+	if not FileAccess.file_exists("%s.bak" % RECOVERY_TEST_PATH):
+		_fail("A backup save was not created")
+		return
+
+	var corrupt_file := FileAccess.open(RECOVERY_TEST_PATH, FileAccess.WRITE)
+	if corrupt_file == null:
+		_fail("Could not create corrupted-primary recovery fixture")
+		return
+	corrupt_file.store_string("invalid config payload")
+	corrupt_file.close()
+
+	var recovery_reader := SaveManagerScript.new()
+	recovery_reader.file_path = RECOVERY_TEST_PATH
+	recovery_reader.name = "SaveSmokeRecoveryReader"
+	get_root().add_child(recovery_reader)
+	await process_frame
+	if int(recovery_reader.profile.get("best_score", 0)) != 600:
+		_fail("Corrupted primary save did not recover the previous backup")
+		return
+	recovery_reader.profile["best_score"] = 650
+	if not recovery_reader.save_profile():
+		_fail("Recovered save could not be written back safely")
+		return
+	if not FileAccess.file_exists("%s.bak" % RECOVERY_TEST_PATH):
+		_fail("Valid backup was not retained after primary recovery")
+		return
+
+	var recovery_verifier := SaveManagerScript.new()
+	recovery_verifier.file_path = RECOVERY_TEST_PATH
+	recovery_verifier.name = "SaveSmokeRecoveryVerifier"
+	get_root().add_child(recovery_verifier)
+	await process_frame
+	if int(recovery_verifier.profile.get("best_score", 0)) != 650:
+		_fail("Repaired primary save could not be loaded")
+		return
+
 	var legacy_config := ConfigFile.new()
 	legacy_config.set_value("meta", "schema_version", 2)
 	legacy_config.set_value("profile", "best_score", 777)
@@ -107,13 +157,19 @@ func _run_save_smoke() -> void:
 	writer.queue_free()
 	reader.queue_free()
 	migrated.queue_free()
-	print("Save manager smoke test passed: progression, graphics/audio preferences, v2-to-v3 migration and reset")
+	recovery_writer.queue_free()
+	recovery_reader.queue_free()
+	recovery_verifier.queue_free()
+	print("Save manager smoke test passed: progression, preferences, v2-to-v3 migration, backup rotation and corrupted-primary recovery")
 	quit(0)
 
 
 func _remove_test_files() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_TEST_PATH))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(LEGACY_TEST_PATH))
+	for path in [SAVE_TEST_PATH, LEGACY_TEST_PATH, RECOVERY_TEST_PATH]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("%s.bak" % path))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("%s.tmp" % path))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("%s.corrupt" % path))
 
 
 func _fail(message: String) -> void:
