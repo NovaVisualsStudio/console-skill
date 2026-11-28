@@ -259,7 +259,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			var viewport_size := get_viewport_rect().size
+			var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 			if camera_drag_touch_index < 0 and event.position.x >= viewport_size.x * 0.48 and event.position.y >= viewport_size.y * 0.12 and event.position.y <= viewport_size.y * 0.88:
 				camera_drag_touch_index = event.index
 		elif event.index == camera_drag_touch_index:

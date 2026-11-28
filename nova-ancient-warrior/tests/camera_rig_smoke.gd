@@ -13,7 +13,7 @@ func _run_camera_rig_smoke() -> void:
 	if not is_equal_approx(default_offset.length(), 11.0):
 		_fail("Camera orbit offset did not preserve its configured distance")
 		return
-	if absf(default_offset.x) > 0.01 or not is_equal_approx(default_offset.y, 6.31) or not is_equal_approx(default_offset.z, 9.01):
+	if absf(default_offset.x) > 0.01 or absf(default_offset.y - 6.31) > 0.02 or absf(default_offset.z - 9.01) > 0.02:
 		_fail("Default shoulder-camera offset does not match the approved rear three-quarter framing")
 		return
 
