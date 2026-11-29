@@ -1,4 +1,4 @@
-# Nova Ancient Warrior — Galaxy A12 Android Acceptance Plan
+# Nova Ancient Warrior - Galaxy A12 Android Acceptance Plan
 
 Status: device target approved; physical-device measurements not yet recorded.
 Project branch: `nova-full-campaign-polish`
