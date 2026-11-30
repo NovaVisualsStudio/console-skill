@@ -140,6 +140,8 @@ jobs:
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/stage_builder_smoke.gd
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
+            --script res://tests/camera_collision_smoke.gd
+          "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/campaign_layout_smoke.gd
           "$GODOT_BIN" --headless --path nova-ancient-warrior \
             --script res://tests/mobile_render_profile_smoke.gd

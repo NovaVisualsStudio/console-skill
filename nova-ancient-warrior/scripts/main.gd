@@ -16,6 +16,7 @@ const CampaignLayout = preload("res://scripts/campaign_layout.gd")
 const MobileRenderProfile = preload("res://scripts/mobile_render_profile.gd")
 const RiggedWarriorVisual = preload("res://scripts/rigged_warrior_visual.gd")
 const StageHazardRules = preload("res://scripts/stage_hazard_rules.gd")
+const CameraCollision = preload("res://scripts/camera_collision.gd")
 
 var player: CharacterBody3D
 var hero_visual: Node3D
@@ -120,7 +121,14 @@ func _process(delta: float) -> void:
 			var midpoint: Vector3 = (player.global_position + locked_target.global_position) * 0.5
 			look_target = midpoint + Vector3(0.0, 1.1, 0.0)
 			camera_target = midpoint + Vector3(0.0, 7.0, 11.5)
-		camera.global_position = camera.global_position.lerp(camera_target, minf(delta * 4.5, 1.0))
+		var excluded_camera_bodies: Array[RID] = [player.get_rid()]
+		var safe_camera_target := CameraCollision.resolve(
+			get_world_3d(),
+			look_target,
+			camera_target,
+			excluded_camera_bodies
+		)
+		camera.global_position = camera.global_position.lerp(safe_camera_target, minf(delta * 4.5, 1.0))
 		camera.look_at(look_target, Vector3.UP)
 	if game_over and Input.is_action_just_pressed("restart"):
 		get_tree().reload_current_scene()
