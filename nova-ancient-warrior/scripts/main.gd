@@ -21,6 +21,9 @@ const CameraCollision = preload("res://scripts/camera_collision.gd")
 var player: CharacterBody3D
 var hero_visual: Node3D
 var camera: Camera3D
+var _camera_look_target := Vector3.ZERO
+var _safe_camera_target := Vector3.ZERO
+var _camera_target_ready := false
 var enemies: Array[Node3D] = []
 var current_wave := 1
 var wave_transitioning := false
@@ -114,22 +117,9 @@ func stop_audio_and_wait() -> void:
 
 
 func _process(delta: float) -> void:
-	if not cinematic_active and is_instance_valid(player) and is_instance_valid(camera):
-		var look_target := player.global_position + Vector3(0.0, 1.1, 0.0)
-		var camera_target := player.global_position + Vector3(0.0, 6.3, 9.0)
-		if _is_lock_target_valid():
-			var midpoint: Vector3 = (player.global_position + locked_target.global_position) * 0.5
-			look_target = midpoint + Vector3(0.0, 1.1, 0.0)
-			camera_target = midpoint + Vector3(0.0, 7.0, 11.5)
-		var excluded_camera_bodies: Array[RID] = [player.get_rid()]
-		var safe_camera_target := CameraCollision.resolve(
-			get_world_3d(),
-			look_target,
-			camera_target,
-			excluded_camera_bodies
-		)
-		camera.global_position = camera.global_position.lerp(safe_camera_target, minf(delta * 4.5, 1.0))
-		camera.look_at(look_target, Vector3.UP)
+	if not cinematic_active and _camera_target_ready and is_instance_valid(camera):
+		camera.global_position = camera.global_position.lerp(_safe_camera_target, minf(delta * 4.5, 1.0))
+		camera.look_at(_camera_look_target, Vector3.UP)
 	if game_over and Input.is_action_just_pressed("restart"):
 		get_tree().reload_current_scene()
 	elif not game_over and Input.is_action_just_pressed("lock_on"):
@@ -225,6 +215,27 @@ func _physics_process(delta: float) -> void:
 		hero_visual.call("set_locomotion", planar_speed / PLAYER_SPEED, delta)
 	_update_stage_hazards(delta)
 	_update_enemies(delta)
+	_update_camera_target()
+
+
+func _update_camera_target() -> void:
+	if cinematic_active or not is_instance_valid(player) or not is_instance_valid(camera):
+		return
+	var look_target := player.global_position + Vector3(0.0, 1.1, 0.0)
+	var camera_target := player.global_position + Vector3(0.0, 6.3, 9.0)
+	if _is_lock_target_valid():
+		var midpoint: Vector3 = (player.global_position + locked_target.global_position) * 0.5
+		look_target = midpoint + Vector3(0.0, 1.1, 0.0)
+		camera_target = midpoint + Vector3(0.0, 7.0, 11.5)
+	var excluded_camera_bodies: Array[RID] = [player.get_rid()]
+	_camera_look_target = look_target
+	_safe_camera_target = CameraCollision.resolve(
+		get_world_3d(),
+		look_target,
+		camera_target,
+		excluded_camera_bodies
+	)
+	_camera_target_ready = true
 
 
 func _update_stage_hazards(delta: float) -> void:
