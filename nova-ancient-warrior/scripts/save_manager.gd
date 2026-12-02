@@ -7,6 +7,7 @@ const MAX_WAVE := 9
 
 var file_path := SAVE_PATH
 var profile: Dictionary = {}
+var _unsupported_profile_version := false
 
 
 func _ready() -> void:
@@ -37,13 +38,18 @@ func _default_profile() -> Dictionary:
 
 
 func load_profile() -> bool:
+	_unsupported_profile_version = false
 	var config := ConfigFile.new()
 	var error := config.load(file_path)
 	if error != OK:
 		profile = _default_profile()
 		return false
 	var stored_version := int(config.get_value("meta", "schema_version", 0))
-	if stored_version < 1 or stored_version > SCHEMA_VERSION:
+	if stored_version > SCHEMA_VERSION:
+		profile = _default_profile()
+		_unsupported_profile_version = true
+		return false
+	if stored_version < 1:
 		profile = _default_profile()
 		return false
 	var defaults := _default_profile()
@@ -66,6 +72,8 @@ func load_profile() -> bool:
 
 
 func save_profile() -> bool:
+	if _unsupported_profile_version:
+		return false
 	var config := ConfigFile.new()
 	config.set_value("meta", "schema_version", SCHEMA_VERSION)
 	for key in profile:
@@ -152,4 +160,5 @@ func set_audio_options(music: float, sfx: float) -> bool:
 
 func reset_profile() -> bool:
 	profile = _default_profile()
+	_unsupported_profile_version = false
 	return save_profile()
